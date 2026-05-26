@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ephyra</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="background-animation"></div>
+
+    <div class="main-container">
+        <div class="glass-card">
+
+            <div class="hero-section">
+                <h1 class="main-title">Ephyra</h1>
+                <div class="ai-badge">Geo-Linguistic Engine</div>
+                <p class="hero-description">Code-Mixed Language Translator</p>
+            </div>
+
+            <textarea id="inputText" placeholder="Type or speak your sentence..."></textarea>
+
+            <div class="button-group">
+                <button id="micButton">
+                    <i class="fa-solid fa-microphone"></i> Speak
+                </button>
+                <button onclick="translateText()">
+                    Analyze
+                </button>
+            </div>
+
+            <div class="result-container" id="translationSection" style="display:none;">
+                <h2>English Translation</h2>
+                <div class="output-box" id="outputText"></div>
+            </div>
+
+            <div class="result-container" id="languageSection" style="display:none;">
+                <h2>Language Usage</h2>
+                <div class="output-box" id="languageUsage"></div>
+            </div>
+
+            <div class="result-container" id="vectorSection" style="display:none;">
+                <h2>Regional Influence Vector</h2>
+                <div class="output-box" id="vectorBox"></div>
+            </div>
+
+            <div class="result-container" id="signatureSection" style="display:none;">
+                <h2>Dominant Linguistic Signature</h2>
+                <div class="output-box" id="signatureBox"></div>
+            </div>
+
+        </div>
+    </div>
+
+   <script>
+
+    // =========================
+    // TRANSLATION
+    // =========================
+    async function translateText() {
+
+        const inputBox = document.getElementById("inputText");
+        const text = inputBox.value;
+
+        if (!text || text.trim() === "") {
+            alert("Please enter text");
+            return;
+        }
+
+        try {
+
+            const response = await fetch("/translate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: text })
+            });
+
+            const data = await response.json();
+            console.log("API RESPONSE:", data);
+
+            document.getElementById("outputText").innerText =
+                data.translated_text || "Translation Failed";
+
+            let usageHTML = "";
+            if (data.language_percentages) {
+                for (let lang in data.language_percentages) {
+                    usageHTML += `<p>${lang}: ${data.language_percentages[lang]}%</p>`;
+                }
+            }
+            document.getElementById("languageUsage").innerHTML = usageHTML;
+
+            let vectorHTML = "";
+            if (Array.isArray(data.regional_influence_vector)) {
+                data.regional_influence_vector.forEach(item => {
+                    vectorHTML += `<p>${item[0]} → ${item[1]}</p>`;
+                });
+            }
+            document.getElementById("vectorBox").innerHTML = vectorHTML;
+
+            document.getElementById("signatureBox").innerText =
+                data.dominant_signature || "";
+
+            document.getElementById("translationSection").style.display = "block";
+            document.getElementById("languageSection").style.display    = "block";
+            document.getElementById("vectorSection").style.display      = "block";
+            document.getElementById("signatureSection").style.display   = "block";
+
+        } catch (error) {
+            console.log("ERROR:", error);
+            alert("Backend connection failed");
+        }
+    }
+
+    // =========================
+    // MIC — Web Speech API
+    // =========================
+    const micButton = document.getElementById("micButton");
+    let isListening = false;
+
+    // Check browser support
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        micButton.disabled = true;
+        micButton.title    = "Speech recognition not supported in this browser. Use Chrome.";
+    } else {
+
+        const recognition = new SpeechRecognition();
+
+        recognition.lang      = "te-IN";    // Telugu-India — handles code-mixed speech
+        recognition.interimResults = false; // final result only
+        recognition.maxAlternatives = 1;
+
+        // When speech is detected
+        recognition.onresult = function (event) {
+            const spokenText = event.results[0][0].transcript;
+            console.log("HEARD:", spokenText);
+            document.getElementById("inputText").value = spokenText;
+
+            // Auto-translate after speaking
+            translateText();
+        };
+
+        // Visual feedback while mic is active
+        recognition.onstart = function () {
+            isListening = true;
+            micButton.innerHTML = '<i class="fa-solid fa-microphone-lines"></i> Listening...';
+            micButton.style.opacity = "0.7";
+        };
+
+        // Reset button when mic stops
+        recognition.onend = function () {
+            isListening = false;
+            micButton.innerHTML = '<i class="fa-solid fa-microphone"></i> Speak';
+            micButton.style.opacity = "1";
+        };
+
+        // Handle errors
+        recognition.onerror = function (event) {
+            isListening = false;
+            micButton.innerHTML = '<i class="fa-solid fa-microphone"></i> Speak';
+            micButton.style.opacity = "1";
+
+            if (event.error === "no-speech") {
+                alert("No speech detected. Please try again.");
+            } else if (event.error === "not-allowed") {
+                alert("Microphone access denied. Please allow mic permission in your browser.");
+            } else {
+                alert("Mic error: " + event.error);
+            }
+        };
+
+        // Toggle mic on button click
+        micButton.addEventListener("click", function () {
+            if (isListening) {
+                recognition.stop();
+            } else {
+                recognition.start();
+            }
+        });
+    }
+
+</script>
+
+</body>
+</html>
